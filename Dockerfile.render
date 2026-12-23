@@ -29,7 +29,7 @@ COPY . .
 
 # Copier les fichiers frontend compilés
 COPY --from=frontend /app/public/build ./public/build
-
+COPY docker/certs/isrgrootx1.pem /etc/ssl/certs/isrgrootx1.pem
 # Installer les dépendances Laravel
 RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
 
