@@ -1,1 +1,50 @@
+# Étape 1 : construire les fichiers frontend
+FROM node:22-bookworm-slim AS frontend
 
+WORKDIR /app
+
+COPY package.json ./
+RUN npm install
+
+COPY . .
+RUN npm run build
+
+
+# Étape 2 : application Laravel avec PHP 8.4 et Apache
+FROM php:8.4-apache
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libzip-dev \
+    libonig-dev \
+    libxml2-dev \
+    unzip \
+    && docker-php-ext-install pdo_mysql mbstring zip opcache xml \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /var/www/html
+
+COPY . .
+
+# Copier les fichiers frontend compilés
+COPY --from=frontend /app/public/build ./public/build
+
+# Installer les dépendances Laravel
+RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+
+# Configurer Apache pour Laravel
+RUN a2enmod rewrite \
+    && sed -ri 's!/var/www/html!/var/www/html/public!g' \
+       /etc/apache2/sites-available/000-default.conf \
+    && sed -i 's/^Listen 80$/Listen ${PORT}/' /etc/apache2/ports.conf \
+    && sed -i 's/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/' \
+       /etc/apache2/sites-available/000-default.conf \
+    && printf '\n<Directory /var/www/html/public>\nAllowOverride All\nRequire all granted\n</Directory>\n' \
+       >> /etc/apache2/apache2.conf
+
+ENV PORT=10000
+
+RUN chown -R www-data:www-data storage bootstrap/cache
+
+CMD ["apache2-foreground"]
